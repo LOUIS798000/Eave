@@ -1,0 +1,143 @@
+{
+  "name": "eave",
+  "version": "0.5.0",
+  "description": "檐下 (Eave) — 为 Windows 打造的边缘液态玻璃剪贴板，悬停即开，收住你复制的一切。",
+  "author": "LOUIS798000",
+  "license": "Apache-2.0",
+  "private": true,
+  "main": "out/main/index.js",
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "build:github": "npm run build && electron-builder --win nsis -c.extraMetadata.buildTarget=github",
+    "build:store": "npm run build && electron-builder --win appx -c.extraMetadata.buildTarget=store",
+    "build:msix": "npm run build && electron-builder --win appx -c.extraMetadata.buildTarget=store",
+    "build:win": "npm run build:github",
+    "package": "npm run build:github",
+    "preview": "electron-vite preview",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "test": "vitest run"
+  },
+  "build": {
+    "appId": "com.eave.app",
+    "productName": "Eave",
+    "electronDist": "node_modules/electron/dist",
+    "electronLanguages": [
+      "ar", "bn", "cs", "da", "de", "el", "en-US", "es", "fa", "fi",
+      "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "nb", "nl",
+      "pl", "pt-BR", "ro", "ru", "sv", "th", "tr", "uk", "vi", "zh-CN", "zh-TW"
+    ],
+    "extraMetadata": {
+      "productName": "Eave"
+    },
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "out/**/*",
+      "!out/renderer/**/*.gif",
+      "resources/**/*",
+      "!resources/startup/**/*.exe",
+      "!resources/startup/**/*.cs",
+      "!resources/appx/**",
+      "package.json",
+      "!**/node_modules/emoji-datasource-twitter/**",
+      "!**/node_modules/gsap/**",
+      "!**/node_modules/framer-motion/**",
+      "!**/node_modules/@fontsource/**",
+      "!**/node_modules/@radix-ui/**",
+      "!**/node_modules/svg-path-bbox/**",
+      "!**/node_modules/react/**",
+      "!**/node_modules/react-dom/**",
+      "!**/node_modules/zustand/**",
+      "!**/node_modules/use-sync-external-store/**",
+      "!**/node_modules/loose-envify/**",
+      "!**/node_modules/js-tokens/**",
+      "!**/node_modules/prism-react-renderer/**",
+      "!**/node_modules/koffi/doc/**",
+      "!**/node_modules/koffi/vendor/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/startup/EaveStartup.exe",
+        "to": "startup/EaveStartup.exe"
+      },
+      {
+        "from": "node_modules/emoji-datasource-twitter/img/twitter/64",
+        "to": "emoji/64"
+      }
+    ],
+    "asarUnpack": [
+      "**/*.{node,dll}",
+      "**/node_modules/koffi/**/*",
+      "**/node_modules/@koromix/**/*",
+      "**/node_modules/@resvg/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "appx",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "檐下",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Eave-Setup-${version}.${ext}"
+    },
+    "appx": {
+      "identityName": "Eave.App",
+      "publisher": "CN=Eave",
+      "publisherDisplayName": "Eave",
+      "applicationId": "Eave",
+      "displayName": "檐下",
+      "capabilities": [
+        "runFullTrust",
+        "internetClient"
+      ],
+      "customExtensionsPath": "resources/appx/startup-extensions.xml"
+    }
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@types/node": "^20.11.30",
+    "@types/react": "^18.2.73",
+    "@types/react-dom": "^18.2.22",
+    "@vitejs/plugin-react": "^4.2.1",
+    "electron": "^34.2.0",
+    "electron-builder": "^26.15.3",
+    "electron-vite": "^2.1.0",
+    "emoji-datasource-twitter": "^16.0.0",
+    "framer-motion": "^11.0.24",
+    "prism-react-renderer": "^2.4.1",
+    "react-dom": "^18.2.0",
+    "typescript": "^5.4.3",
+    "vite": "^5.2.6",
+    "vitest": "^4.1.10"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "koffi": "^3.3.4",
+    "react": "^18.2.0",
+    "zustand": "^4.5.2"
+  }
+}

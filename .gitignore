@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+out/
+dist/
+dist-portable*/
+*.log
+
+# Editor / OS noise
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# Local scratch: debug harnesses, probes, throwaway profiles, visual QA shots
+scratch/
+.devprofile/
+visual-out/
+
+# Design source material (processed output lives in resources/file-icons)
+new icons/
+Blue_gradient (1).png

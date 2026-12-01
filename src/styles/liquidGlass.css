@@ -1,0 +1,665 @@
+/**
+ * Liquid Glass ("液态玻璃") visual layer (V4).
+ *
+ * Scoped exclusively under `:root[data-glass="liquid"]` and `.blade.blade-liquid`
+ * so classic Frosted Glass ("毛玻璃") stays 100% unchanged.
+ *
+ * Architecture (fusing Oliverrr2424/webgl-apple-liquid-glass V2, rdev/liquid-glass-react,
+ * xiaojiaenen/liquid-glass, and Kyant0/AndroidLiquidGlass):
+ *   1. `.blade-liquid-canvas` (z-index: -1): real-time 30 FPS V2 optical engine
+ *      (soft-ridge SDF normals, 6th-order superellipse bend, one-sided meniscus
+ *      capture, RGB chromatic dispersion, Beer-Lambert absorption, outward-probing
+ *      adaptive Fresnel rim, internal echo, and luminance-adaptive optical hairline).
+ *   2. `.blade-liquid-rim` (z-index: 320): `rdev/liquid-glass-react`-inspired
+ *      dual-blend (`screen` + `overlay`) cursor-rotating specular contour sheen
+ *      masked strictly to exposed edges (never drawing a fake seam on monitor edges).
+ *   3. Inner floating controls (`.seg__thumb`, `.search`, `.item`, pills):
+ *      3-channel RGB chromatic SVG `<feDisplacementMap>` (`url(#eave-liquid-thumb)`)
+ *      and sculpted translucent crystal surfaces with elastic spring feedback.
+ */
+
+/* ── Outer Blade Canvas & Elevation ────────────────────────────────────── */
+
+.blade-liquid-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  display: block;
+}
+
+.blade.blade-liquid {
+  /* Remove matte frosted noise grain; the canvas renders Apple's per-pixel
+     luminance-adaptive optical contour hairline + sculpted 3D crystal bevel.
+     Outer elevation uses a 4-tier optical glass shadow (hairline edge, soft
+     contact occlusion, negative-spread directional key shadow, and feathered
+     ambient penumbra) mathematically bounded within the 30px/44px clip-path
+     and window gutters so it feathers to 0 alpha with zero hard clip seam. */
+  background-image: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.72),
+    inset 0 0 16px rgba(255, 255, 255, 0.15),
+    0 0 0 0.5px rgba(15, 23, 42, 0.07),
+    0 2px 5px -1px rgba(15, 23, 42, 0.07),
+    0 6px 14px -4px rgba(15, 23, 42, 0.1),
+    0 10px 18px -8px rgba(15, 23, 42, 0.08);
+}
+
+.blade-container.blade-top .blade.blade-liquid {
+  box-shadow:
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.78),
+    inset 0 0 16px rgba(255, 255, 255, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.07),
+    0 2px 5px -1px rgba(15, 23, 42, 0.07),
+    0 7px 15px -4px rgba(15, 23, 42, 0.1),
+    0 13px 22px -9px rgba(15, 23, 42, 0.09);
+}
+
+.blade.blade-liquid::before {
+  background-image: none;
+  opacity: 0;
+}
+
+/* Let the refracted Liquid Glass canvas remain visible behind Settings cards
+   while the opaque canvas keeps ClearType LCD text razor-sharp at 125%+ DPI. */
+.blade.blade-liquid .settings-scroll-list,
+.blade.blade-liquid .settings-shelf-track,
+:root[data-theme="dark"] .blade.blade-liquid .settings-scroll-list,
+:root[data-theme="dark"] .blade.blade-liquid .settings-shelf-track {
+  background-color: transparent;
+}
+
+/* ── Dual-Blend Cursor-Rotating Specular Rim (rdev/liquid-glass-react) ─── */
+
+.blade-liquid-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 320;
+  overflow: hidden;
+  /* Soft living specular reflection gliding with the cursor across the crystal */
+  background: radial-gradient(
+    260px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(210, 236, 255, 0.1) 42%,
+    transparent 74%
+  );
+  opacity: min(1, calc((0.75 + var(--lg-hover, 0) * 0.25) * var(--lg-rim-gain, 1)));
+  transition: opacity 220ms ease;
+}
+
+/* Border layer 1 (screen blend): rotating directional prismatic rim sheen */
+.blade-liquid-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: min(1, calc(0.62 * var(--lg-rim-gain, 1)));
+  background: linear-gradient(
+    var(--lg-angle, 135deg),
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, var(--lg-rim-a1, 0.36)) var(--lg-stop1, 33%),
+    rgba(255, 255, 255, var(--lg-rim-a2, 0.78)) var(--lg-stop2, 66%),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* Border layer 2 (overlay blend + cursor radial catch-light) */
+.blade-liquid-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  opacity: calc(0.68 + var(--lg-hover, 0) * 0.32);
+  background:
+    radial-gradient(
+      210px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+      rgba(255, 255, 255, 1) 0%,
+      rgba(185, 228, 255, 0.56) 44%,
+      transparent 76%
+    ),
+    linear-gradient(
+      var(--lg-angle, 135deg),
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.48) var(--lg-stop1, 33%),
+      rgba(255, 255, 255, 0.86) var(--lg-stop2, 66%),
+      rgba(255, 255, 255, 0.12) 100%
+    );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* Flush edges never draw a fake rim line along the monitor edge */
+.blade-container.blade-top .blade-liquid-rim::before,
+.blade-container.blade-top .blade-liquid-rim::after {
+  padding: 0 2px 2px 2px;
+}
+.blade-container.blade-left .blade-liquid-rim::before,
+.blade-container.blade-left .blade-liquid-rim::after {
+  padding: 2px 2px 2px 0;
+}
+.blade-container.blade-right .blade-liquid-rim::before,
+.blade-container.blade-right .blade-liquid-rim::after {
+  padding: 2px 0 2px 2px;
+}
+
+/* ── Dark Liquid Glass Outer Elevation & Specular Glint ────────────────── */
+
+:root[data-theme="dark"] .blade.blade-liquid {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1.5px rgba(185, 222, 255, 0.22),
+    inset 0 0 16px rgba(175, 215, 255, 0.07),
+    0 0 0 0.5px rgba(0, 0, 0, 0.36),
+    0 2px 6px -1px rgba(0, 0, 0, 0.26),
+    0 6px 14px -4px rgba(0, 0, 0, 0.3),
+    0 10px 18px -8px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-theme="dark"] .blade-container.blade-top .blade.blade-liquid {
+  box-shadow:
+    inset 0 -1px 1.5px rgba(185, 222, 255, 0.24),
+    inset 0 0 16px rgba(175, 215, 255, 0.07),
+    0 0 0 0.5px rgba(0, 0, 0, 0.36),
+    0 2px 6px -1px rgba(0, 0, 0, 0.26),
+    0 7px 16px -4px rgba(0, 0, 0, 0.32),
+    0 13px 22px -9px rgba(0, 0, 0, 0.26);
+}
+
+:root[data-theme="dark"] .blade-liquid-rim {
+  background: radial-gradient(
+    240px circle at var(--lg-x, 50%) var(--lg-y, 0%),
+    rgba(215, 235, 255, 0.14) 0%,
+    rgba(155, 205, 255, 0.05) 40%,
+    transparent 74%
+  );
+}
+
+:root[data-theme="dark"] .blade-liquid-rim::before {
+  opacity: 0.34;
+}
+
+/* ── Inner Liquid Glass Controls & Cards (Light Theme) ─────────────────── */
+
+/* Clipboard cards: sculpted Apple liquid crystal tiles */
+:root[data-glass="liquid"] .item {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, var(--lg-card-alpha-hi, 0.82)) 0%,
+    rgba(255, 255, 255, var(--lg-card-alpha-lo, 0.62)) 52%,
+    rgba(244, 249, 255, var(--lg-card-alpha, 0.72)) 100%
+  );
+  /* The underlying `.blade-liquid-canvas` already computes optical blur & refraction.
+     Using a crisp 4px micro-frost here cuts CPU software-compositor blur area by ~16x
+     during scrolling and 30 FPS live frames while preserving frosted card depth. */
+  backdrop-filter: blur(4px) saturate(1.28);
+  contain: layout style;
+  box-shadow:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1px rgba(186, 218, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.58),
+    0 0 0 0.5px rgba(15, 23, 42, 0.11),
+    0 6px 18px rgba(15, 23, 42, 0.1);
+  transition:
+    background 0.18s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-glass="liquid"] .item:hover {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, min(0.98, calc(var(--lg-card-alpha-hi, 0.82) + 0.06))) 0%,
+    rgba(255, 255, 255, min(0.94, calc(var(--lg-card-alpha-lo, 0.62) + 0.08))) 54%,
+    rgba(246, 251, 255, min(0.96, calc(var(--lg-card-alpha, 0.72) + 0.06))) 100%
+  );
+  box-shadow:
+    inset 0 1.4px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(186, 218, 255, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.82),
+    0 0 0 0.5px rgba(15, 23, 42, 0.13),
+    0 10px 26px rgba(15, 23, 42, 0.14);
+}
+
+:root[data-glass="liquid"] .item:active {
+  transform: scale(0.985);
+}
+
+:root[data-glass="liquid"] .item.pinned {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(238, 247, 255, 0.64) 100%
+  );
+}
+
+/* Search capsule — crystal recessed glass pill */
+:root[data-glass="liquid"] .search input {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(246, 250, 255, 0.44) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.32);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(175, 205, 240, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.58),
+    0 0 0 0.5px rgba(15, 23, 42, 0.13),
+    0 3px 10px rgba(15, 23, 42, 0.08);
+  transition: background 0.18s ease, box-shadow 0.2s ease;
+}
+
+:root[data-glass="liquid"] .search input:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(248, 252, 255, 0.6) 100%
+  );
+}
+
+:root[data-glass="liquid"] .search input:focus {
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(10, 132, 255, 0.52),
+    0 0 0 3px rgba(10, 132, 255, 0.16);
+}
+
+/* Segmented filter track & RGB-dispersed SVG <feDisplacementMap> convex liquid droplet thumb */
+:root[data-glass="liquid"] .seg {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(244, 248, 255, 0.32) 100%
+  );
+  backdrop-filter: blur(5px) saturate(1.3);
+  box-shadow:
+    inset 0 1.2px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -0.8px 1px rgba(170, 198, 235, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.54),
+    0 0 0 0.5px rgba(15, 23, 42, 0.13),
+    0 3px 10px rgba(15, 23, 42, 0.09);
+}
+
+:root[data-glass="liquid"] .seg__thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(245, 250, 255, 0.68) 100%
+  );
+  backdrop-filter: url(#eave-liquid-thumb) saturate(1.6);
+  box-shadow:
+    inset 0 1.4px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 1.5px rgba(165, 206, 255, 0.55),
+    0 3px 10px rgba(15, 23, 42, 0.18),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12);
+}
+
+/* Glass capsules, action pills & icon buttons */
+:root[data-glass="liquid"] .footer-capsule,
+:root[data-glass="liquid"] .text-btn,
+:root[data-glass="liquid"] .footer-back-pill,
+:root[data-glass="liquid"] .pinned-floating-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.6) 0%,
+    rgba(246, 250, 255, 0.46) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.3);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.8px 1px rgba(180, 210, 248, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.58),
+    0 0 0 0.5px rgba(15, 23, 42, 0.13),
+    0 3px 10px rgba(15, 23, 42, 0.09);
+  transition: background 0.16s ease, box-shadow 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-glass="liquid"] .footer-capsule:hover,
+:root[data-glass="liquid"] .text-btn:hover:not(:disabled),
+:root[data-glass="liquid"] .footer-back-pill:hover,
+:root[data-glass="liquid"] .pinned-floating-pill:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(248, 252, 255, 0.66) 100%
+  );
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.76),
+    0 0 0 0.5px rgba(15, 23, 42, 0.14),
+    0 5px 14px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-glass="liquid"] .text-btn:active:not(:disabled),
+:root[data-glass="liquid"] .footer-back-pill:active,
+:root[data-glass="liquid"] .pinned-floating-pill:active {
+  transform: scale(0.96);
+}
+
+:root[data-glass="liquid"] .icon-btn {
+  transition: background 0.16s ease, box-shadow 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-glass="liquid"] .icon-btn:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(245, 250, 255, 0.5) 100%
+  );
+  backdrop-filter: blur(5px) saturate(1.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.54),
+    0 0 0 0.5px rgba(15, 23, 42, 0.1),
+    0 3px 10px rgba(15, 23, 42, 0.1);
+}
+
+:root[data-glass="liquid"] .icon-btn:active {
+  transform: scale(0.93);
+}
+
+/* Settings cards & pill controls in Liquid Glass (Light) */
+:root[data-glass="liquid"] .setting-card,
+:root[data-glass="liquid"] .settings-shelf-card,
+:root[data-glass="liquid"] .settings-shelf-track.tab-view .settings-shelf-card {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, var(--lg-card-alpha-hi, 0.8)) 0%,
+    rgba(255, 255, 255, var(--lg-card-alpha-lo, 0.6)) 56%,
+    rgba(244, 249, 255, var(--lg-card-alpha, 0.7)) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.28);
+  box-shadow:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.8px 1px rgba(180, 212, 248, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.56),
+    0 0 0 0.5px rgba(15, 23, 42, 0.1),
+    0 5px 16px rgba(15, 23, 42, 0.09);
+}
+
+:root[data-glass="liquid"] .setting-card:hover,
+:root[data-glass="liquid"] .settings-shelf-card:hover {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, min(0.98, calc(var(--lg-card-alpha-hi, 0.8) + 0.08))) 0%,
+    rgba(255, 255, 255, min(0.94, calc(var(--lg-card-alpha, 0.7) + 0.06))) 100%
+  );
+  box-shadow:
+    inset 0 1.25px 0 rgba(255, 255, 255, 1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.76),
+    0 0 0 0.5px rgba(15, 23, 42, 0.12),
+    0 7px 20px rgba(15, 23, 42, 0.12);
+}
+
+:root[data-glass="liquid"] .setting-pills,
+:root[data-glass="liquid"] .settings-shelf-card .setting-pills,
+:root[data-glass="liquid"] .settings-tab-bar {
+  background: rgba(120, 120, 128, 0.14);
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+
+:root[data-glass="liquid"] .setting-pills .pill.active,
+:root[data-glass="liquid"] .settings-shelf-card .setting-pills .pill.active,
+:root[data-glass="liquid"] .settings-tab-btn.active,
+:root[data-glass="liquid"] .settings-header-pill.active,
+:root[data-glass="liquid"] .panel-size-preset.active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(242, 248, 255, 0.86) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 2px 8px rgba(15, 23, 42, 0.14),
+    0 0 0 0.5px rgba(15, 23, 42, 0.07);
+}
+
+/* Legible crisp empty-state typography over pure clear liquid crystal */
+:root[data-glass="liquid"] .empty .title {
+  color: rgba(15, 23, 42, 0.94);
+  text-shadow:
+    0 1px 12px rgba(255, 255, 255, 0.92),
+    0 0 4px rgba(255, 255, 255, 0.78);
+}
+
+:root[data-glass="liquid"] .empty .hint {
+  color: rgba(30, 41, 59, 0.82);
+  text-shadow:
+    0 1px 10px rgba(255, 255, 255, 0.9),
+    0 0 4px rgba(255, 255, 255, 0.72);
+}
+
+:root[data-glass="liquid"] .preview-flyout,
+:root[data-glass="liquid"] .toast {
+  box-shadow:
+    inset 0 1.25px 0 rgba(255, 255, 255, 0.96),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 4px 12px -2px rgba(15, 23, 42, 0.09),
+    0 16px 34px -8px rgba(15, 23, 42, 0.14);
+}
+
+/* ── Inner Liquid Glass Controls & Cards (Dark Theme) ──────────────────── */
+
+:root[data-theme="dark"][data-glass="liquid"] .item {
+  background: linear-gradient(
+    158deg,
+    rgba(28, 34, 48, var(--lg-card-alpha-dark-lo, 0.58)) 0%,
+    rgba(16, 20, 32, var(--lg-card-alpha-dark, 0.68)) 54%,
+    rgba(12, 16, 26, var(--lg-card-alpha-dark-hi, 0.76)) 100%
+  );
+  backdrop-filter: blur(4px) saturate(1.28);
+  contain: layout style;
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -0.8px 0 rgba(165, 210, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 8px 22px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .item:hover {
+  background: linear-gradient(
+    158deg,
+    rgba(38, 46, 64, 0.68) 0%,
+    rgba(24, 30, 46, 0.76) 55%,
+    rgba(18, 24, 38, 0.82) 100%
+  );
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 10px 28px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .search input {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 34, 48, 0.46) 0%,
+    rgba(18, 22, 32, 0.38) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -0.8px 1px rgba(150, 200, 255, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .search input:focus {
+  background: rgba(24, 30, 44, 0.76);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(59, 158, 255, 0.6),
+    0 0 0 3px rgba(59, 158, 255, 0.18);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .seg {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 34, 48, 0.42) 0%,
+    rgba(18, 22, 32, 0.34) 100%
+  );
+  backdrop-filter: blur(5px) saturate(1.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 3px 10px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .seg__thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.28) 0%,
+    rgba(195, 220, 255, 0.18) 100%
+  );
+  backdrop-filter: url(#eave-liquid-thumb) saturate(1.6);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -0.8px 1px rgba(155, 205, 255, 0.2),
+    0 3px 10px rgba(0, 0, 0, 0.44),
+    0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .footer-capsule,
+:root[data-theme="dark"][data-glass="liquid"] .text-btn,
+:root[data-theme="dark"][data-glass="liquid"] .footer-back-pill,
+:root[data-theme="dark"][data-glass="liquid"] .pinned-floating-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(28, 34, 48, 0.5) 0%,
+    rgba(18, 22, 32, 0.42) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    0 3px 10px rgba(0, 0, 0, 0.32);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .footer-capsule:hover,
+:root[data-theme="dark"][data-glass="liquid"] .text-btn:hover:not(:disabled),
+:root[data-theme="dark"][data-glass="liquid"] .footer-back-pill:hover,
+:root[data-theme="dark"][data-glass="liquid"] .pinned-floating-pill:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(42, 50, 68, 0.62) 0%,
+    rgba(28, 34, 48, 0.54) 100%
+  );
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .icon-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(5px) saturate(1.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .setting-card,
+:root[data-theme="dark"][data-glass="liquid"] .settings-shelf-card,
+:root[data-theme="dark"][data-glass="liquid"] .settings-shelf-track.tab-view .settings-shelf-card {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(22, 26, 38, var(--lg-card-alpha-dark-lo, 0.6)) 55%,
+    rgba(16, 20, 30, var(--lg-card-alpha-dark, 0.68)) 100%
+  );
+  backdrop-filter: blur(6px) saturate(1.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 6px 18px rgba(0, 0, 0, 0.38);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .setting-card:hover,
+:root[data-theme="dark"][data-glass="liquid"] .settings-shelf-card:hover {
+  background: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(32, 38, 54, 0.7) 100%
+  );
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .setting-pills,
+:root[data-theme="dark"][data-glass="liquid"] .settings-shelf-card .setting-pills,
+:root[data-theme="dark"][data-glass="liquid"] .settings-tab-bar {
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.38),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .setting-pills .pill.active,
+:root[data-theme="dark"][data-glass="liquid"] .settings-shelf-card .setting-pills .pill.active,
+:root[data-theme="dark"][data-glass="liquid"] .settings-tab-btn.active,
+:root[data-theme="dark"][data-glass="liquid"] .settings-header-pill.active,
+:root[data-theme="dark"][data-glass="liquid"] .panel-size-preset.active {
+  background: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .preview-flyout,
+:root[data-theme="dark"][data-glass="liquid"] .toast {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 0 0 0.5px rgba(0, 0, 0, 0.42),
+    0 4px 12px -2px rgba(0, 0, 0, 0.34),
+    0 16px 36px -8px rgba(0, 0, 0, 0.46);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .empty .title {
+  color: #f8fafc;
+  text-shadow:
+    0 1px 12px rgba(0, 0, 0, 0.68),
+    0 0 4px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-theme="dark"][data-glass="liquid"] .empty .hint {
+  color: rgba(226, 232, 240, 0.84);
+  text-shadow:
+    0 1px 10px rgba(0, 0, 0, 0.62),
+    0 0 4px rgba(0, 0, 0, 0.42);
+}
+
+/* Reduced motion: hide cursor specular sheen and disable elastic press transforms */
+[data-motion="reduce"] .blade-liquid-rim {
+  display: none;
+}
+[data-motion="reduce"] .item:active,
+[data-motion="reduce"] .text-btn:active,
+[data-motion="reduce"] .footer-back-pill:active,
+[data-motion="reduce"] .pinned-floating-pill:active,
+[data-motion="reduce"] .icon-btn:active {
+  transform: none;
+}
